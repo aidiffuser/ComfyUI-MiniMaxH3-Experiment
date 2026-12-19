@@ -172,3 +172,23 @@ test("per-transition length widgets follow sections, survive count changes and l
     assert.equal(field(node, "image_count.length_1").value, 73);
     assert.equal(field(node, "image_count.length_2").value, 90);
 });
+
+test("per-transition length arrows step on the 5+17k grid (0 = base length)", async () => {
+    const node = new Chain();
+    const length = field(node, "image_count.length_1");
+    length.setValue(90);
+    length.incrementValue();
+    assert.equal(length.value, 107);
+    length.incrementValue();
+    assert.equal(length.value, 124);
+    length.decrementValue();
+    assert.equal(length.value, 107);
+    length.setValue(22);
+    length.decrementValue();
+    assert.equal(length.value, 0);
+    length.incrementValue();
+    assert.equal(length.value, 22);
+    // Typed off-grid values snap up to the next valid window.
+    length.setValue(100);
+    assert.equal(length.value, 107);
+});

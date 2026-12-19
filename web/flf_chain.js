@@ -3,6 +3,20 @@ import { app } from "../../scripts/app.js";
 const promptName = /^(image_count\.prompt_\d+|loop_prompt)$/;
 const lengthName = /^image_count\.length_\d+$/;
 
+// Per-transition lengths sit on H3's 5+17k frame grid; 0 means "use the base length".
+function snapLengthUp(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    return Math.min(3600, Math.max(22, 5 + Math.ceil((v - 5) / 17) * 17));
+}
+
+function snapLengthDown(value) {
+    const v = Number(value);
+    if (!Number.isFinite(v)) return 0;
+    const stepped = 5 + Math.floor((v - 5) / 17) * 17;
+    return stepped < 22 ? 0 : stepped;
+}
+
 function widgetNames(count) {
     return ["width", "height", "length", "image_count",
         ...Array.from({ length: count - 1 }, (_, i) => `image_count.prompt_${i + 1}`),
@@ -104,10 +118,28 @@ function rebuildSections(node) {
             if (!length.h3FLFCallback) {
                 const callback = length.callback;
                 length.callback = function (value) {
-                    node.properties.h3_flf_prompts[length.name] = value;
-                    return callback?.apply(this, arguments);
+                    const snapped = snapLengthUp(value);
+                    this.value = snapped;
+                    node.properties.h3_flf_prompts[length.name] = snapped;
+                    return callback?.call(this, snapped);
                 };
                 length.h3FLFCallback = true;
+            }
+            if (!length.h3FLFStep) {
+                // Arrows and edge clicks step through 0 (base length), 22, 39, 56, 73, 90, 107, 124...
+                const step = (value, direction) => direction > 0
+                    ? (value <= 0 ? 22 : snapLengthUp(Number(value) + 1))
+                    : snapLengthDown(Number(value) - 1);
+                length.incrementValue = function (options) { this.setValue(step(this.value, 1), options); };
+                length.decrementValue = function (options) { this.setValue(step(this.value, -1), options); };
+                const click = length.onClick;
+                length.onClick = function (options) {
+                    const x = options.e.canvasX - node.pos[0];
+                    const direction = x < 40 ? -1 : x > (this.width || node.size[0]) - 40 ? 1 : 0;
+                    if (direction) this.setValue(step(this.value, direction), options);
+                    else click?.call(this, options);
+                };
+                length.h3FLFStep = true;
             }
             if (!length.h3FLFSerialize) {
                 length.serializeValue = () => {
